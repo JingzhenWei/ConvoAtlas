@@ -7,11 +7,22 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { verifyAccessToken } from "../src/auth.js";
 import type { Draft, View } from "../src/domain.js";
 
-const keys = { alice: randomBytes(24).toString("hex"), bob: randomBytes(24).toString("hex") };
+const externalEndpoint = process.env.ATLAS_TEST_ENDPOINT;
+const keys = externalEndpoint
+  ? { alice: process.env.ATLAS_TEST_ALICE_TOKEN, bob: process.env.ATLAS_TEST_BOB_TOKEN }
+  : { alice: randomBytes(24).toString("hex"), bob: randomBytes(24).toString("hex") };
 let server: ReturnType<typeof spawn> | undefined;
 let endpoint: URL;
 
 beforeAll(async () => {
+  if (externalEndpoint) {
+    endpoint = new URL(externalEndpoint);
+    if (endpoint.protocol !== "http:" || endpoint.hostname !== "127.0.0.1" || endpoint.pathname !== "/mcp") {
+      throw new Error("Use an isolated MCP test endpoint on loopback.");
+    }
+    if (!keys.alice || !keys.bob) throw new Error("Set both test owner tokens for the external fixture.");
+    return;
+  }
   server = spawn(process.execPath, ["--import", "tsx", "src/main.ts"], {
     env: { ...process.env, HOST: "127.0.0.1", PORT: "0", ATLAS_DB: ":memory:", ATLAS_OWNER_TOKENS: JSON.stringify(keys) },
     stdio: ["ignore", "pipe", "pipe"],
@@ -38,7 +49,8 @@ afterAll(async () => {
   }
 });
 
-async function connect(token: string) {
+async function connect(token: string | undefined) {
+  if (!token) throw new Error("Missing test owner token.");
   const client = new Client({ name: "ConvoAtlas integration", version: "0.1.0" });
   await client.connect(new StreamableHTTPClientTransport(endpoint, {
     requestInit: { headers: { authorization: "Bearer " + token } },

@@ -20,3 +20,17 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: docker build -t convoatlas:ci .
+      - name: Verify the packaged MCP server
+        shell: bash
+        run: |
+          set -euo pipefail
+          token() { node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))'; }
+          export ATLAS_TEST_ALICE_TOKEN="$(token)"
+          export ATLAS_TEST_BOB_TOKEN="$(token)"
+          export ATLAS_TEST_ENDPOINT="http://127.0.0.1:31846/mcp"
+          export ATLAS_OWNER_TOKENS
+          ATLAS_OWNER_TOKENS=$(node -e 'process.stdout.write(JSON.stringify({ alice: process.env.ATLAS_TEST_ALICE_TOKEN, bob: process.env.ATLAS_TEST_BOB_TOKEN }))')
+          container=$(docker run -d -e ATLAS_OWNER_TOKENS -p 127.0.0.1:31846:3001 convoatlas:ci)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1:31846/healthz
+          npm test -- tests/mcp.test.ts
