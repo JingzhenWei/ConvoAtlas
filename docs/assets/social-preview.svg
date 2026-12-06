@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" fill="none">
+  <defs>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d1b18"/>
+      <stop offset="100%" stop-color="#132f29"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#canvas)"/>
+  <g opacity="0.16" stroke="#5eead4" stroke-width="1">
+    <path d="M0 120H1280M0 240H1280M0 360H1280M0 480H1280M240 0V640M480 0V640M720 0V640M960 0V640"/>
+  </g>
+  <!-- Left brand block -->
+  <rect x="88" y="128" width="84" height="84" rx="20" fill="url(#accent)"/>
+  <path d="M110 158L130 147L150 159L130 173L110 158Z" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M130 173L150 190M130 173L110 190" stroke="#ccfbf1" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="110" cy="158" r="5" fill="#ffffff"/>
+  <circle cx="150" cy="159" r="5" fill="#ffffff"/>
+  <circle cx="130" cy="173" r="6.5" fill="#ffffff"/>
+  <circle cx="110" cy="190" r="4.5" fill="#ccfbf1"/>
+  <circle cx="150" cy="190" r="4.5" fill="#ccfbf1"/>
+
+  <text x="196" y="188" fill="#ffffff" font-family="Inter, Segoe UI, sans-serif" font-size="60" font-weight="800" letter-spacing="-1.5">ConvoAtlas</text>
+  <text x="88" y="270" fill="#99f6e4" font-family="Inter, Segoe UI, sans-serif" font-size="30" font-weight="600">Turn AI conversations into a living knowledge map.</text>
+  <text x="88" y="325" fill="#cbd5e1" font-family="Inter, Segoe UI, sans-serif" font-size="22">ChatGPT-native MCP Apps workspace with message-level provenance,</text>
+  <text x="88" y="358" fill="#cbd5e1" font-family="Inter, Segoe UI, sans-serif" font-size="22">human-in-the-loop review, interactive knowledge graph, and SQLite FTS5.</text>
+
+  <!-- Feature pills -->
+  <rect x="88" y="418" width="184" height="44" rx="22" fill="#134e4a" stroke="#2dd4bf" stroke-opacity="0.45"/>
+  <text x="180" y="446" text-anchor="middle" fill="#ccfbf1" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="600">MCP Apps Native</text>
+  <rect x="288" y="418" width="214" height="44" rx="22" fill="#134e4a" stroke="#2dd4bf" stroke-opacity="0.45"/>
+  <text x="395" y="446" text-anchor="middle" fill="#ccfbf1" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="600">Source Provenance</text>
+  <rect x="518" y="418" width="194" height="44" rx="22" fill="#134e4a" stroke="#2dd4bf" stroke-opacity="0.45"/>
+  <text x="615" y="446" text-anchor="middle" fill="#ccfbf1" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="600">Knowledge Graph</text>
+
+  <!-- Right preview graph -->
+  <rect x="816" y="108" width="380" height="420" rx="22" fill="#102520" stroke="#2dd4bf" stroke-opacity="0.35" stroke-width="2"/>
+  <line x1="920" y1="220" x2="1085" y2="195" stroke="#2dd4bf" stroke-width="2.5" stroke-opacity="0.7"/>
+  <line x1="920" y1="220" x2="995" y2="335" stroke="#2dd4bf" stroke-width="2.5" stroke-opacity="0.7"/>
+  <line x1="1085" y1="195" x2="995" y2="335" stroke="#5eead4" stroke-width="2.5" stroke-opacity="0.7"/>
+  <line x1="995" y1="335" x2="1095" y2="435" stroke="#2dd4bf" stroke-width="2.5" stroke-opacity="0.7"/>
+  <line x1="995" y1="335" x2="895" y2="430" stroke="#2dd4bf" stroke-width="2.5" stroke-opacity="0.7"/>
+
+  <rect x="850" y="196" width="142" height="44" rx="22" fill="#183831" stroke="#2dd4bf" stroke-width="2"/>
+  <circle cx="872" cy="218" r="6" fill="#2dd4bf"/>
+  <text x="888" y="224" fill="#ffffff" font-family="Inter, sans-serif" font-size="16" font-weight="600">Architecture</text>
+
+  <rect x="1015" y="172" width="144" height="44" rx="22" fill="#183831" stroke="#6366f1" stroke-width="2"/>
+  <circle cx="1037" cy="194" r="6" fill="#818cf8"/>
+  <text x="1053" y="200" fill="#ffffff" font-family="Inter, sans-serif" font-size="16" font-weight="600">MCP Server</text>
+
+  <rect x="920" y="312" width="152" height="46" rx="23" fill="#0f766e" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="944" cy="335" r="6" fill="#ffffff"/>
+  <text x="960" y="341" fill="#ffffff" font-family="Inter, sans-serif" font-size="16" font-weight="700">ConvoAtlas</text>
+
+  <rect x="840" y="408" width="124" height="42" rx="21" fill="#183831" stroke="#16a34a" stroke-width="2"/>
+  <circle cx="860" cy="429" r="6" fill="#4ade80"/>
+  <text x="876" y="435" fill="#ffffff" font-family="Inter, sans-serif" font-size="15" font-weight="600">Security</text>
+
+  <rect x="1028" y="412" width="140" height="42" rx="21" fill="#183831" stroke="#d97706" stroke-width="2"/>
+  <circle cx="1048" cy="433" r="6" fill="#fbbf24"/>
+  <text x="1064" y="439" fill="#ffffff" font-family="Inter, sans-serif" font-size="15" font-weight="600">Release v0.2</text>
+
+  <text x="88" y="555" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="17">github.com/JingzhenWei/ConvoAtlas · MIT License · V0.2.0</text>
+</svg>

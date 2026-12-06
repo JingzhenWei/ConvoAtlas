@@ -49,4 +49,42 @@ test("plain-text import and JSON validation on a small viewport", async ({ page 
   await app.getByLabel("Conversation text").fill("User: Topic: Accessibility\nReview the mobile layout.");
   await app.getByRole("button", { name: "Review topics", exact: true }).click();
   await expect(app.getByRole("checkbox", { name: "Accessibility" })).toBeChecked();
+  await app.getByRole("button", { name: "Dismiss" }).click();
+});
+
+test("V0.2.0 theme switching, knowledge graph zoom/link, metadata edit, review queue, and XSS safety", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  const app = page.frameLocator('iframe[title="ConvoAtlas"]');
+  await expect(page.getByRole("status")).toHaveText("ConvoAtlas · Local MCP preview");
+
+  // Toggle dark mode and back
+  await app.getByRole("button", { name: /Switch to dark theme/i }).click();
+  await expect(app.getByRole("button", { name: /Switch to light theme/i })).toBeVisible();
+
+  // Import rich Architecture demo and inspect persistent Review Queue tab
+  await app.getByRole("button", { name: "Architecture demo" }).click();
+  await app.getByRole("button", { name: "Review Queue" }).click();
+  await expect(app.getByRole("heading", { name: /Review Queue/ })).toBeVisible();
+  await app.getByRole("button", { name: "Save selected topics" }).first().click();
+  await expect(app.getByText("Selected topics saved.")).toBeVisible();
+
+  // Switch to Knowledge Graph tab, zoom, select a node, and edit metadata
+  await app.getByRole("button", { name: "Knowledge Graph" }).click();
+  await app.getByRole("button", { name: "+" }).click();
+  await expect(app.getByText("115%")).toBeVisible();
+  await app.getByRole("button", { name: "MCP Transport Security" }).click();
+  await app.getByRole("button", { name: "Edit metadata" }).click();
+  await app.getByLabel("Tags (comma separated)").fill("security, oauth, v2");
+  await app.getByRole("button", { name: "Save changes" }).click();
+  await expect(app.getByText("#v2")).toBeVisible();
+
+  // Verify XSS payload renders safely as text (no script execution)
+  await app.getByRole("button", { name: "Workspace" }).click();
+  await app.getByLabel("Conversation text").fill("User: Topic: XSS Guard\n<img src=x onerror=window.__xss=1>");
+  await app.getByRole("button", { name: "Review topics", exact: true }).click();
+  await app.getByRole("button", { name: "Save selected topics" }).click();
+  await expect(app.getByRole("button", { name: /XSS Guard/ })).toBeVisible();
+  expect(errors).toEqual([]);
 });

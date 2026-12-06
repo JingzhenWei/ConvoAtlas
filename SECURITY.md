@@ -1,9 +1,32 @@
-# Security
+# Security Policy
 
-Treat transcripts as confidential user content and untrusted input. The server validates tool inputs and uses the authenticated HTTP principal as the owner of every database operation. The widget renders transcript material as text and has no direct access to host APIs or credentials.
+## Core Security Principles
 
-Loopback mode uses a single local owner and is intended for a trusted machine. Configure private bearer tokens for controlled agent deployments, or configure OAuth for supported remote ChatGPT connections. Protect bearer tokens as secrets. OAuth mode verifies access-token signature, issuer, expiry, audience and `atlas:access` scope. The identity provider must issue unique, stable subjects and expose a compatible OAuth discovery flow. Workspace tunnel access controls are a separate layer.
+ConvoAtlas treats imported transcripts as **confidential user content** and **untrusted input**:
 
-Approved deletion removes the corresponding application records. Deleting a topic retains the conversation because other topics can still cite it. Workspace deletion removes transcripts, proposals and associated topics. Previously exported files and infrastructure backups remain under the operator's control.
+1. **Owner Isolation at the Transport Boundary:** Every database read, search, topic link, update, export, restore, and deletion is scoped strictly to the authenticated `owner` derived from HTTP Bearer tokens (`ATLAS_OWNER_TOKENS`) or verified OAuth 2.0 JWTs (`sub` claim + `atlas:access` scope).
+2. **Untrusted Data Rendering:** Transcript material is rendered strictly as React text nodes without `dangerouslySetInnerHTML`. The MCP Apps widget runs inside a sandboxed iframe with `connectDomains: []` and `resourceDomains: []`.
+3. **Explicit Confirmation Gates:** Draft confirmation (`confirm_import`), topic merges (`merge_topics`), topic completion (`confirmCompletion: true`), backup replacement (`restore_atlas` replace mode), and deletions (`delete_atlas_data`) require explicit confirmation flags and user approval.
+4. **Transport Hardening:**
+   - Non-loopback bindings (`HOST !== "127.0.0.1"`) refuse to start unless `ATLAS_OWNER_TOKENS` or OAuth is configured.
+   - `/mcp` enforces Host header validation, `Origin` validation, `Cache-Control: no-store`, constant-time Bearer token comparison (`timingSafeEqual`), and configurable sliding-window rate limiting (`429 Retry-After`).
+   - Error responses and logs pass through `redactSecrets()` and strip internal SQLite error details.
 
-Report issues privately to the repository maintainer with redacted reproduction details.
+## Deletion & Retention Behavior
+
+- **Topic deletion** removes the topic, occurrences, evidence, decisions, milestones, events, and relations while retaining shared source conversations if referenced by other topics.
+- **Workspace deletion** removes all drafts, topics, conversations, messages, and FTS entries for the authenticated owner.
+- Files already downloaded by the user or host-level filesystem backups remain under the operator's control.
+
+## Threat Model & Privacy
+
+See [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) and [PRIVACY.md](PRIVACY.md) for verified mitigations, residual risks, and scope boundaries.
+
+## Reporting a Vulnerability
+
+Please report security vulnerabilities **privately** via [GitHub Security Advisories](https://github.com/JingzhenWei/ConvoAtlas/security/advisories/new) (or directly to the repository maintainer) with:
+- Affected version or commit SHA
+- Minimal, redacted reproduction steps (synthetic data only)
+- Expected vs. actual security impact
+
+Do not open public issues for unpatched vulnerabilities.
