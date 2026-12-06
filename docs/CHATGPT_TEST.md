@@ -3,8 +3,37 @@
 ## Connect a test workspace
 
 1. Build and start the server. Confirm it responds at `/healthz`.
-2. Use a public HTTPS `/mcp` endpoint protected by OAuth, or use [OpenAI Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). For an isolated tunnel test, set `ATLAS_SYNTHETIC_DEMO=1` and use only the built-in sample. This starts a fresh in-memory database. Tunnel setup requires the workspace association, a tunnel ID, and local runtime credentials. Enter the key through the supported local secure input.
+2. Use a public HTTPS `/mcp` endpoint protected by OAuth, or follow the private tunnel setup below.
 3. In [ChatGPT Plugins](https://chatgpt.com/plugins), select the add control, add a custom MCP server, and choose the matching connection type. Inspect the discovered tools and install the test plugin. See [OpenAI's connection instructions](https://developers.openai.com/plugins/deploy/connect-chatgpt).
+
+### Private Windows test setup
+
+Create or select a tunnel in [Platform tunnel settings](https://platform.openai.com/settings/organization/tunnels) and associate it with the ChatGPT workspace that will run the test. The tunnel operator needs Tunnels Read and Use. The organizer needs Tunnels Manage to create or edit the tunnel. Obtain a scoped runtime key and download the [official Windows tunnel client](https://github.com/openai/tunnel-client/releases/latest).
+
+Run an isolated server from the repository in one PowerShell session. Use synthetic transcripts for this test.
+
+```powershell
+$env:HOST = '127.0.0.1'
+$env:PORT = '3002'
+$env:ATLAS_SYNTHETIC_DEMO = '1'
+npm run build
+npm start
+```
+
+In a separate, interactive PowerShell session, after placing the verified client on PATH, set up the outbound connection. The runtime key stays in this shell's environment.
+
+```powershell
+$env:CONTROL_PLANE_TUNNEL_ID = Read-Host 'Tunnel ID'
+$env:CONTROL_PLANE_API_KEY = Read-Host 'Tunnel runtime key' -MaskInput
+$env:MCP_SERVER_URL = 'http://127.0.0.1:3002/mcp'
+try {
+  tunnel-client run --health.listen-addr 127.0.0.1:38082
+} finally {
+  Remove-Item Env:CONTROL_PLANE_API_KEY -ErrorAction SilentlyContinue
+}
+```
+
+Confirm `http://127.0.0.1:38082/readyz` responds successfully and the client shows active polling. The client needs outbound HTTPS to the OpenAI control plane. The synthetic server remains loopback-only, uses its own in-memory database, and is independent of the normal local preview on port 3001. Use the same tunnel ID when connecting the workspace's private plugin. [OpenAI Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
 
 ## Exercise the connected plugin
 
