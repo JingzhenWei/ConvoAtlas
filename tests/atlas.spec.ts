@@ -1,0 +1,52 @@
+import { expect, test } from "@playwright/test";
+
+test("review, deduplicate, navigate the graph, track progress and export through the bridge", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  const app = page.frameLocator('iframe[title="ConvoAtlas"]');
+  await expect(page.getByRole("status")).toHaveText("ConvoAtlas · Local MCP preview");
+  await app.getByRole("button", { name: "Try sample" }).click();
+  await expect(app.getByRole("checkbox", { name: "Documentation" })).toBeChecked();
+  await expect(app.getByRole("checkbox", { name: "Release testing" })).toBeChecked();
+  await app.getByRole("button", { name: "Save selected topics" }).click();
+  await expect(app.getByText("Selected topics saved.")).toBeVisible();
+  await app.getByRole("button", { name: "Fullscreen", exact: true }).click();
+  await expect(app.getByRole("button", { name: "Exit fullscreen" })).toBeVisible();
+  await app.getByRole("button", { name: "Graph", exact: true }).click();
+  await app.getByRole("button", { name: "Documentation", exact: true }).click();
+  await expect(app.locator("blockquote").filter({ hasText: "Prepare onboarding instructions" })).toBeVisible();
+  await app.getByRole("textbox", { name: "New entry" }).fill("Verify setup");
+  await app.getByRole("button", { name: "Add entry" }).click();
+  await app.getByRole("checkbox", { name: "Verify setup" }).click();
+  await expect(app.getByRole("checkbox", { name: "Verify setup" })).toBeChecked();
+  await expect(app.getByRole("progressbar")).toHaveAttribute("value", "100");
+  await app.getByRole("combobox", { name: "Status", exact: true }).selectOption("Completed");
+  await app.getByRole("alertdialog").getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(app.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("Completed");
+  await app.getByRole("button", { name: "Try sample" }).click();
+  await expect(app.getByRole("option", { name: "Link to Documentation" })).toBeAttached();
+  await app.getByRole("button", { name: "Dismiss" }).click();
+  await app.getByRole("button", { name: "Export backup" }).click();
+  await expect(app.getByRole("textbox", { name: "Backup JSON" })).toHaveValue(/Verify setup/);
+  const downloaded = page.waitForEvent("download");
+  await app.getByRole("button", { name: "Download JSON" }).click();
+  expect((await downloaded).suggestedFilename()).toBe("convoatlas-backup.json");
+  await app.getByRole("button", { name: "Exit fullscreen" }).click();
+  await expect(app.getByRole("button", { name: "Fullscreen", exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("plain-text import and JSON validation on a small viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const app = page.frameLocator('iframe[title="ConvoAtlas"]');
+  await app.getByLabel("Format").selectOption("json");
+  await app.getByLabel("Conversation text").fill("{invalid");
+  await app.getByRole("button", { name: "Review topics", exact: true }).click();
+  await expect(app.getByRole("alert")).toHaveText("Provide a valid JSON transcript.");
+  await app.getByLabel("Format").selectOption("text");
+  await app.getByLabel("Conversation text").fill("User: Topic: Accessibility\nReview the mobile layout.");
+  await app.getByRole("button", { name: "Review topics", exact: true }).click();
+  await expect(app.getByRole("checkbox", { name: "Accessibility" })).toBeChecked();
+});
