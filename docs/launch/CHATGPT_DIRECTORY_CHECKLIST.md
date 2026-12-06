@@ -9,7 +9,7 @@ Grounded in OpenAI's documented ChatGPT Apps & MCP submission requirements (chec
 
 ## 2. Server & Authentication Readiness
 - [x] Streamable HTTP MCP endpoint at `/mcp` with standard `tools/list`, `resources/read`, and `tools/call`.
-- [x] MCP Apps UI resource (`ui://convoatlas/atlas-v1.html`, MIME `text/html;profile=mcp-app`) with strict CSP (`connectDomains: []`, `resourceDomains: []`).
+- [x] MCP Apps UI resource (`ui://convoatlas/atlas-v2.html`, MIME `text/html;profile=mcp-app`) with strict CSP (`connectDomains: []`, `resourceDomains: []`).
 - [x] Graceful non-UI text/structuredContent fallback on every tool.
 - [x] OAuth 2.0 resource metadata (`/.well-known/oauth-protected-resource/mcp`) and JWT verification (`atlas:access` scope).
 - [x] Domain ownership challenge endpoint (`GET /.well-known/openai-apps-challenge` via `ATLAS_OPENAI_CHALLENGE_TOKEN`).

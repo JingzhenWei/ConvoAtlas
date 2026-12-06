@@ -3,7 +3,7 @@
 ## 1. Local Startup & Node Version
 - **Requirement:** Node.js `>= 24` (`node -v`).
 - **PowerShell script policy (`npm.ps1 cannot be loaded`):** On Windows PowerShell with `Restricted` execution policy, run `npm.cmd run build` or `cmd /c "npm start"` instead of `npm`.
-- **`Missing dist/index.html` or blank widget:** Always run `npm run build` before `npm start`. The MCP server reads the single-file bundle from `dist/index.html`.
+- **Missing widget or blank card:** Run `npm run build` before `npm start`. The v0.2 MCP server reads its single-file bundle from `dist/v2/index.html`. Refresh the tool metadata after switching the ChatGPT connection to a new version.
 
 ## 2. Authentication & Startup Errors
 - **`Configure authentication before binding a non-loopback address`:** When `HOST=0.0.0.0`, you must configure either `ATLAS_OWNER_TOKENS` (JSON map with tokens `>= 24` chars) or all three `ATLAS_OAUTH_*` variables.

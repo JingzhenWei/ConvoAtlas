@@ -18,7 +18,7 @@ import {
 import { redactSecrets } from "./security.js";
 import type { AtlasStore } from "./store.js";
 
-export const widgetUri = "ui://convoatlas/atlas-v1.html";
+export const widgetUri = "ui://convoatlas/atlas-v2.html";
 const id = z.string().uuid();
 const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const localWrite = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -63,7 +63,7 @@ export function createMcp(
       {
         uri: widgetUri,
         mimeType: RESOURCE_MIME_TYPE,
-        text: await readFile(new URL("../dist/index.html", import.meta.url), "utf8"),
+        text: await readFile(new URL("../dist/v2/index.html", import.meta.url), "utf8"),
         _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true, ...(oauth ? { domain: oauth.origin } : {}) } },
       },
     ],

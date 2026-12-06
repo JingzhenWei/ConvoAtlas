@@ -36,7 +36,7 @@ Repo: https://github.com/JingzhenWei/ConvoAtlas — feedback on the MCP Apps UX 
 
 Sharing **ConvoAtlas** (`MIT`), an open-source reference implementation and workspace built on the official **MCP Apps** (`@modelcontextprotocol/ext-apps`) standard and Streamable HTTP transport:
 
-- Renders an inline/fullscreen React widget (`ui://convoatlas/atlas-v1.html`) with strict CSP and `postMessage` bridge.
+- Renders an inline/fullscreen React widget (`ui://convoatlas/atlas-v2.html`) with strict CSP and `postMessage` bridge.
 - Includes a local iframe preview host (`npm start`) for deterministic protocol/Playwright testing plus an OpenAI Secure MCP Tunnel runbook (`docs/CHATGPT_TEST.md`) and OAuth 2.0 JWT verification (`atlas:access`).
 - Enforces explicit confirmation gates for draft persistence, merges, topic completion, and deletion.
 

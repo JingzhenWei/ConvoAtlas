@@ -8,7 +8,7 @@
 1. **User Transcripts & Knowledge Records:** Potentially sensitive personal or work conversations stored per `owner` in SQLite.
 2. **Authentication Credentials:** Bearer tokens (`ATLAS_OWNER_TOKENS`) or OAuth JWTs verified via JWKS (`ATLAS_OAUTH_JWKS_URI`).
 3. **MCP Transport Boundary (`/mcp`):** External clients (ChatGPT, coding agents, local preview) send JSON-RPC tool calls over HTTP.
-4. **Widget Iframe Boundary (`ui://convoatlas/atlas-v1.html`):** Runs in a sandboxed iframe communicating via `postMessage` JSON-RPC bridge.
+4. **Widget Iframe Boundary (`ui://convoatlas/atlas-v2.html`):** Runs in a sandboxed iframe communicating via `postMessage` JSON-RPC bridge.
 
 ## 2. Threat Analysis & Mitigations
 

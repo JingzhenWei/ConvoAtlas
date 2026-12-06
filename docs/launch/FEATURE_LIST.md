@@ -2,7 +2,7 @@
 
 | Capability | Details | Status |
 | --- | --- | --- |
-| **MCP Apps Native UI** | Single-file React/Vite widget (`ui://convoatlas/atlas-v1.html`) supporting inline & fullscreen modes | Implemented |
+| **MCP Apps Native UI** | Single-file React/Vite widget (`ui://convoatlas/atlas-v2.html`) supporting inline & fullscreen modes | Implemented |
 | **Transcript Import** | Plain text, JSON transcripts, `.txt/.md/.json` upload, and built-in sample scenarios | Implemented |
 | **Topic Extraction & Classification** | Deterministic EN/ZH topic grouping, 8 categories, tag extraction, candidate decisions & milestones | Implemented |
 | **Duplicate Detection** | Normalized + CJK bigram + containment + Jaccard similarity scoring with merge option | Implemented |

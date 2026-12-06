@@ -4,5 +4,5 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 export default defineConfig({
   plugins: [react(), viteSingleFile()],
-  build: { target: "es2022" },
+  build: { target: "es2022", outDir: "dist/v2" },
 });
