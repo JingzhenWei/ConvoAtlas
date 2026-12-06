@@ -35,6 +35,8 @@ try {
 
 Confirm `http://127.0.0.1:38082/readyz` responds successfully and the client shows active polling. The client needs outbound HTTPS to the OpenAI control plane. The synthetic server remains loopback-only, uses its own in-memory database, and is independent of the normal local preview on port 3001. Use the same tunnel ID when connecting the workspace's private plugin. [OpenAI Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
 
+Check `http://127.0.0.1:38082/health/control-plane` for a successful poll before trying ChatGPT. A healthy local listener can report ready while outbound polling fails. If Windows reaches the API through a trusted system proxy and the client reports `network_error`, restart the client with `--control-plane.http-proxy` set to that proxy's URL. This flag keeps local requests to ConvoAtlas on loopback. [Tunnel client proxy configuration](https://github.com/openai/tunnel-client/blob/master/docs/configuration.md#outbound-http-proxy)
+
 ## Exercise the connected plugin
 
 Use a fresh test conversation with the plugin selected.
