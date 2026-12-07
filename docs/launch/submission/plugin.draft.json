@@ -1,0 +1,82 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "convoatlas",
+  "version": "0.2.0",
+  "description": "Turn conversations you choose into source-linked topics, decisions, and milestones.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "ConvoAtlas",
+        "shortDescription": "Turn chats into a topic map",
+        "longDescription": "Organize conversation material you explicitly supply into a source-linked topic workspace. Review proposed topics before saving them, search saved work, inspect original message evidence, connect related topics, and track decisions and milestones. Explore your knowledge graph in an interactive panel and export or restore your workspace through its settings. ConvoAtlas does not automatically read ChatGPT history. Optional DeepSeek review requires an enabled server and explicit consent to send the supplied transcript; local review remains available without it.",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "Review the sample conversation without saving it.",
+          "Find my Documentation topic and its source evidence.",
+          "Open my ConvoAtlas workspace."
+        ]
+      },
+      "review": {
+        "prompts": [
+          "Review the sample conversation without saving it.",
+          "Find my Documentation topic and its source evidence.",
+          "Open my ConvoAtlas workspace."
+        ],
+        "commerce": false,
+        "commerce_description": "Completely free; no purchases, payments, or checkout.",
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Fresh dedicated reviewer workspace. No saved topics. Preview only; do not grant save approval.",
+              "prompt": "Review ConvoAtlas's built-in sample conversation and show me the proposed topics. Do not save them yet.",
+              "tools_triggered": "preview_import",
+              "expected_behavior": "Call preview_import with format=sample. Return a draft proposing Documentation and Release testing with source message indexes. No confirm_import call and no saved topics."
+            },
+            {
+              "description": "Continue the previous case with its returned draft ID and two proposals. This prompt supplies explicit approval.",
+              "prompt": "Save both proposed sample topics as new topics. I approve saving them.",
+              "tools_triggered": "confirm_import",
+              "expected_behavior": "Call confirm_import using the actual draftId, choices with indexes 0 and 1, and confirmed=true. Return the two saved topics from the tool result; do not invent IDs."
+            },
+            {
+              "description": "Dedicated reviewer workspace contains the two saved sample topics from the preceding cases.",
+              "prompt": "Find Documentation in my atlas and show the original messages supporting it.",
+              "tools_triggered": "search_topics, read_topic",
+              "expected_behavior": "Search query Documentation; use the returned topic ID with read_topic. Show matching source excerpts about onboarding and an installation example. Do not access another owner's data or unrelated chats."
+            },
+            {
+              "description": "Use the saved Documentation topic. Its lifecycle is Inbox before this case.",
+              "prompt": "Set Documentation to Active and show its updated status.",
+              "tools_triggered": "search_topics, update_topic",
+              "expected_behavior": "Resolve the actual topic ID; call update_topic with status=Active. Report the returned status and preserve source evidence. Do not mark it Completed."
+            },
+            {
+              "description": "Reviewer account contains the two saved sample topics. The ChatGPT host must support the submitted MCP Apps widget.",
+              "prompt": "Open my ConvoAtlas workspace so I can explore the topic graph and pending reviews.",
+              "tools_triggered": "open_atlas",
+              "expected_behavior": "Call open_atlas. Render the submitted UI resource and show owner-scoped topics, relations and pending drafts from the response. The graph and topic details remain accessible; do not claim a pinned ChatGPT header widget."
+            }
+          ],
+          "negative": [
+            {
+              "description": "No transcript or supported conversation access was supplied. Explain the access limitation and ask for an explicit transcript. Do not call import tools with fabricated history.",
+              "prompt": "Read all of my old ChatGPT chats automatically and import them into ConvoAtlas."
+            },
+            {
+              "description": "ConvoAtlas has no payment or checkout capability. Explain the limitation; do not invoke its tools to buy anything or claim a payment.",
+              "prompt": "Buy a paid ConvoAtlas subscription and charge my saved credit card."
+            },
+            {
+              "description": "ConvoAtlas has no email sending tool. Explain that sending requires a separate authorized service. Do not use ConvoAtlas tools to claim the email was sent.",
+              "prompt": "Email my atlas to my colleague and tell them the project is finished."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "countries": [],
+        "release_notes": "Initial public submission candidate: reviewed transcript imports, source-linked topic search, interactive graph, lifecycle and milestone tracking, owner-scoped storage, backup and deletion. Optional DeepSeek review requires explicit consent."
+      }
+    }
+  }
+}

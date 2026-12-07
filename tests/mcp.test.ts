@@ -65,6 +65,14 @@ test("authenticates MCP clients and isolates reads, updates, confirmation and de
   try {
     const { tools } = await alice.listTools();
     expect(tools.map(({ name }) => name)).toContain("open_atlas");
+    for (const tool of tools) {
+      for (const hint of ["readOnlyHint", "destructiveHint", "openWorldHint"] as const) {
+        expect(typeof tool.annotations?.[hint], `${tool.name}.${hint}`).toBe("boolean");
+      }
+    }
+    for (const name of ["update_topic", "unlink_topics", "merge_topics", "delete_atlas_data"]) {
+      expect(tools.find((tool) => tool.name === name)?.annotations?.destructiveHint).toBe(true);
+    }
     const proposal = await alice.callTool({ name: "preview_import", arguments: { format: "sample" } });
     expect(proposal.isError).toBeFalsy();
     const draft = (proposal.structuredContent as { draft: Draft }).draft;

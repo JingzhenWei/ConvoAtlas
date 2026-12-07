@@ -275,7 +275,8 @@ export function createMcp(
       description:
         "Edit title, summary, category, tags, record or remove decisions/milestones, toggle milestone completion, or change lifecycle status. Completed requires explicit confirmation.",
       inputSchema: updateSchema,
-      annotations: localWrite,
+      // This tool can remove decisions/milestones and overwrite saved fields.
+      annotations: destructive,
       _meta: security,
     },
     async (input) => result("Topic updated.", () => ({ detail: store.update(owner, input) })),
@@ -307,7 +308,7 @@ export function createMcp(
       title: "Unlink topics",
       description: "Remove a relationship between two topics owned by the current user.",
       inputSchema: z.object({ fromId: id, toId: id }),
-      annotations: localWrite,
+      annotations: destructive,
       _meta: security,
     },
     async ({ fromId, toId }) =>
