@@ -85,7 +85,9 @@ try {
   });
   frame.srcdoc = resource.contents[0].text;
 } catch (error) {
-  status.textContent = error.message;
+  status.textContent = /\bHTTP 429\b/u.test(error.message)
+    ? "ConvoAtlas is temporarily busy. Wait a moment before reloading this page."
+    : "Could not open ConvoAtlas. Check the local server and reload this page.";
   status.setAttribute("role", "alert");
 }
 </script>

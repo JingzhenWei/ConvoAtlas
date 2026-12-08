@@ -9,3 +9,5 @@
 - **Typed Knowledge Graph Relations:** Extend `relations` with `relation_type` (`related`, `depends_on`, `blocks`, `part_of`, `supersedes`) and `created_at`, keeping `related` symmetric and other types directional.
 - **Transport-Boundary Ownership & Security:** Derive `owner` strictly from verified HTTP Bearer tokens (`ATLAS_OWNER_TOKENS` with `timingSafeEqual`) or verified OAuth 2.0 JWTs (`atlas:access` scope). Refuse non-loopback binding without auth, apply sliding-window rate limiting on `/mcp`, and scrub secrets with `redactSecrets()`.
 - **MIT License & Controlled Release:** Keep MIT licensing for open-source collaboration. Keep public infrastructure deployment and GitHub Release publication gated on explicit maintainer confirmation.
+
+- **MCP connection failures:** Preserve the last successful view, avoid rendering an unloaded workspace as empty, and never automatically retry tool work. A manual refresh only reloads the workspace. Server diagnostics are opt-in and log response metadata, never transcript content or credentials.

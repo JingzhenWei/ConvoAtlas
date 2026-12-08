@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { randomBytes } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createAtlasApp } from "../src/app.js";
 import { configureOAuth } from "../src/auth.js";
@@ -113,10 +113,12 @@ describe("security, transport boundary, and MCP tool coverage", () => {
     expect(badMethod.status).toBe(405);
 
     // Verify dedicated low-limit app triggers HTTP 429 with Retry-After
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const limited = createAtlasApp({
       HOST: "127.0.0.1",
       ATLAS_DB: ":memory:",
       ATLAS_RATE_LIMIT_MAX: "2",
+      ATLAS_MCP_DIAGNOSTICS: "1",
       ATLAS_RATE_LIMIT_WINDOW_MS: "60000",
     });
     const limitedServer = createServer(limited.app);
@@ -127,12 +129,34 @@ describe("security, transport boundary, and MCP tool coverage", () => {
       const url = `http://127.0.0.1:${port}/mcp`;
       await fetch(url, { method: "GET" });
       await fetch(url, { method: "GET" });
-      const third = await fetch(url, { method: "GET" });
+      const third = await fetch(url, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${aliceToken}`,
+          "X-ConvoAtlas-Request-Id": "untrusted-client-id",
+        },
+      });
       expect(third.status).toBe(429);
-      expect(Number(third.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+      const retryAfterSeconds = Number(third.headers.get("retry-after"));
+      const requestId = third.headers.get("x-convoatlas-request-id");
+      expect(retryAfterSeconds).toBeGreaterThanOrEqual(1);
+      expect(requestId).toMatch(/^[0-9a-f-]{36}$/u);
+      expect(third.headers.get("cache-control")).toBe("no-store");
+      const diagnostic = String(log.mock.calls.at(-1)?.[0]);
+      expect(JSON.parse(diagnostic)).toEqual({
+        event: "atlas.mcp.response",
+        timestamp: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/u),
+        requestId,
+        method: "GET",
+        status: 429,
+        retryAfterSeconds,
+      });
+      expect(diagnostic).not.toContain(aliceToken);
+      expect(diagnostic).not.toContain("untrusted-client-id");
     } finally {
       await new Promise<void>((resolve) => limitedServer.close(() => resolve()));
       limited.store.close();
+      log.mockRestore();
     }
   });
 

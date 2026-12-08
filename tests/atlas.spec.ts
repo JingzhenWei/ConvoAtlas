@@ -88,3 +88,43 @@ test("V0.2.0 theme switching, knowledge graph zoom/link, metadata edit, review q
   await expect(app.getByRole("button", { name: /XSS Guard/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+
+test("does not show an empty workspace when the initial MCP request fails", async ({ page }) => {
+  await page.route("**/mcp", async (route) => {
+    await route.fulfill({ status: 429, headers: { "Retry-After": "30" } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toHaveText("ConvoAtlas is temporarily busy. Wait a moment before reloading this page.");
+  const app = page.frameLocator('iframe[title="ConvoAtlas"]');
+  await expect(app.getByLabel("Workspace summary")).toHaveCount(0);
+});
+
+test("keeps the last loaded topics and permits a manual refresh after an MCP 429", async ({ page }) => {
+  await page.goto("/");
+  const app = page.frameLocator('iframe[title="ConvoAtlas"]');
+  await app.getByRole("button", { name: "Try sample", exact: true }).click();
+  await app.getByRole("button", { name: "Save selected topics" }).click();
+  await expect(app.getByRole("button", { name: /Documentation/u }).first()).toBeVisible();
+
+  let failedSearches = 0;
+  await page.route("**/mcp", async (route) => {
+    const request = route.request().postDataJSON();
+    if (request?.params?.name === "search_topics") {
+      failedSearches++;
+      await route.fulfill({ status: 429, headers: { "Retry-After": "30" } });
+    } else {
+      await route.continue();
+    }
+  });
+  await app.getByRole("textbox", { name: "Search topics" }).fill("absent");
+  await app.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(app.getByLabel("Connection status")).toContainText("Showing the last loaded data.");
+  await expect(app.getByText("MCP returned HTTP 429")).toHaveCount(0);
+  await expect(app.getByText("No matching topics.")).toHaveCount(0);
+  await expect(app.getByRole("button", { name: /Documentation/u }).first()).toBeVisible();
+  await app.getByRole("button", { name: "Refresh workspace" }).click();
+  await expect(app.getByLabel("Connection status")).toHaveCount(0);
+  await expect(app.getByRole("button", { name: /Documentation/u }).first()).toBeVisible();
+  expect(failedSearches).toBe(1);
+});

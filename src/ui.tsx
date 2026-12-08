@@ -39,6 +39,17 @@ type ToolResult = {
 
 type Tab = "workspace" | "graph" | "review" | "settings";
 
+class ConnectionProblem extends Error {}
+
+function connectionProblem(reason: unknown): ConnectionProblem {
+  const message = reason instanceof Error ? reason.message : "";
+  // The host may wrap the HTTP error and not forward response headers.
+  const busy = /\b(?:429|too many requests|rate limit(?:ed| exceeded)?)\b/iu.test(message);
+  return new ConnectionProblem(busy
+    ? "ConvoAtlas is temporarily busy. Wait a moment before refreshing."
+    : "ConvoAtlas couldn't connect. Refresh the workspace or reopen it in ChatGPT.");
+}
+
 function unpack(result: ToolResult): Payload {
   if (result.isError) {
     throw new Error(result.content?.find((item) => item.type === "text")?.text ?? "The operation failed.");
@@ -49,6 +60,8 @@ function unpack(result: ToolResult): Payload {
 
 function Atlas() {
   const [view, setView] = useState<View>({ topics: [], relations: [] });
+  const [hasLoadedView, setHasLoadedView] = useState(false);
+  const [connectionIssue, setConnectionIssue] = useState("");
   const [draft, setDraft] = useState<Draft>();
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [deepSeekAvailable, setDeepSeekAvailable] = useState(false);
@@ -76,7 +89,10 @@ function Atlas() {
   }
 
   function receive(payload: Payload) {
-    if (payload.view) setView(payload.view);
+    if (payload.view) {
+      setView(payload.view);
+      setHasLoadedView(true);
+    }
     if (payload.detail) setDetail(payload.detail);
     if (payload.drafts) setDrafts(payload.drafts);
     if (payload.draft) setDraft(payload.draft);
@@ -91,6 +107,8 @@ function Atlas() {
       bridge.ontoolresult = async (result) => {
         try {
           receive(unpack(result as ToolResult));
+          setConnectionIssue("");
+          setProblem("");
         } catch (reason) {
           setProblem((reason as Error).message);
         }
@@ -110,8 +128,15 @@ function Atlas() {
   }, [app]);
 
   async function call(name: string, args: Record<string, unknown> = {}): Promise<Payload> {
-    if (!app) throw new Error("The app is still connecting.");
-    return unpack((await app.callServerTool({ name, arguments: args })) as ToolResult);
+    if (!app) throw connectionProblem(undefined);
+    let result: ToolResult;
+    try {
+      result = (await app.callServerTool({ name, arguments: args })) as ToolResult;
+    } catch (reason) {
+      throw connectionProblem(reason);
+    }
+    setConnectionIssue("");
+    return unpack(result);
   }
 
   async function run(work: () => Promise<void>, message = "") {
@@ -122,10 +147,24 @@ function Atlas() {
       await work();
       setNotice(message);
     } catch (reason) {
-      setProblem(reason instanceof Error ? reason.message : "The operation failed.");
+      if (reason instanceof ConnectionProblem) setConnectionIssue(reason.message);
+      else setProblem(reason instanceof Error ? reason.message : "The operation failed.");
     } finally {
       setPending(false);
     }
+  }
+
+  function refreshWorkspace() {
+    void run(async () => {
+      const payload = await call("open_atlas");
+      if (!payload.view) throw connectionProblem(undefined);
+      receive(payload);
+      setQuery("");
+      setStatusFilter("");
+      setCategoryFilter("");
+      setDetail(undefined);
+      setConfirmation(undefined);
+    });
   }
 
   function selectTopic(id: string) {
@@ -185,6 +224,7 @@ function Atlas() {
   }, [view]);
 
   const activeDraft = draft ?? drafts[0]?.draft;
+  const connectionMessage = connectionIssue || (error ? connectionProblem(error).message : "");
 
   return (
     <main className="atlas">
@@ -260,11 +300,19 @@ function Atlas() {
         </button>
       </nav>
 
-      {!app && !error && <p role="status">Connecting to the host…</p>}
-      {(problem || error) && (
-        <p className="feedback error" role="alert">
-          {problem || error?.message}
-        </p>
+      {!hasLoadedView && !connectionMessage && !problem && <p role="status">Loading the workspace…</p>}
+      {connectionMessage && (
+        <div className="row" aria-label="Connection status">
+          <p role="status">{connectionMessage}{hasLoadedView ? " Showing the last loaded data." : ""}</p>
+          {app && (
+            <button type="button" className="secondary sm" disabled={pending} onClick={refreshWorkspace}>
+              Refresh workspace
+            </button>
+          )}
+        </div>
+      )}
+      {problem && (
+        <p className="feedback error" role="alert">{problem}</p>
       )}
       {notice && (
         <p className="feedback" role="status">
@@ -272,7 +320,7 @@ function Atlas() {
         </p>
       )}
 
-      {tab === "workspace" && (
+      {hasLoadedView && tab === "workspace" && (
         <>
           <section className="stats-grid" aria-label="Workspace summary">
             <div className="stat-card">
@@ -394,7 +442,7 @@ function Atlas() {
               </button>
             </div>
 
-            {!view.topics.length && (
+            {!view.topics.length && !connectionMessage && (
               <p className="empty">{query || statusFilter || categoryFilter ? "No matching topics." : "Reviewed topics will appear here."}</p>
             )}
 
@@ -437,7 +485,7 @@ function Atlas() {
         </>
       )}
 
-      {tab === "graph" && (
+      {hasLoadedView && tab === "graph" && (
         <section className="surface" aria-label="Full knowledge graph">
           <div className="section-head">
             <h2>Knowledge Graph</h2>
@@ -458,7 +506,7 @@ function Atlas() {
         </section>
       )}
 
-      {tab === "review" && (
+      {hasLoadedView && tab === "review" && (
         <section className="surface" aria-label="Review queue">
           <div className="section-head">
             <h2>Review Queue ({drafts.length})</h2>
@@ -522,7 +570,7 @@ function Atlas() {
         />
       )}
 
-      {(tab === "workspace" || tab === "settings") && (
+      {hasLoadedView && (tab === "workspace" || tab === "settings") && (
         <section className="surface data" aria-label="Workspace data">
           <div className="section-head" style={{ width: "100%" }}>
             <h2>Backup, Restore & Workspace Data</h2>

@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
@@ -84,10 +84,28 @@ export function createAtlasApp(env: NodeJS.ProcessEnv = process.env) {
 
   if (oauth) app.get(discoveryPath, (_req, res) => res.json(oauth.metadata));
 
+  // Use our own ID so proxied caller-controlled headers never reach diagnostics.
+  app.use("/mcp", (req, res, next) => {
+    const requestId = randomUUID();
+    res.set({ "Cache-Control": "no-store", "X-ConvoAtlas-Request-Id": requestId });
+    if (env.ATLAS_MCP_DIAGNOSTICS === "1") {
+      res.once("finish", () => {
+        const retryAfter = res.get("Retry-After");
+        console.info(JSON.stringify({
+          event: "atlas.mcp.response",
+          timestamp: new Date().toISOString(),
+          requestId,
+          method: req.method,
+          status: res.statusCode,
+          ...(retryAfter ? { retryAfterSeconds: Number(retryAfter) } : {}),
+        }));
+      });
+    }
+    next();
+  });
   app.use("/mcp", createRateLimiter({ windowMs: rateLimitWindowMs, max: rateLimitMax }));
 
   app.all("/mcp", async (req, res) => {
-    res.set("Cache-Control", "no-store");
     const origin = req.get("origin");
     const requestHost = req.get("host");
     const allowedOrigins = new Set([
