@@ -6,5 +6,5 @@
     "outDir": "./dist-server",
     "types": ["node"]
   },
-  "include": ["src/auth.ts", "src/main.ts"]
+  "include": ["src/auth.ts", "src/app.ts", "src/domain.ts", "src/main.ts", "src/mcp.ts", "src/schema.ts", "src/security.ts", "src/store.ts"]
 }

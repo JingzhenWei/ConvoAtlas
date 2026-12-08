@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a reproducible bug in ConvoAtlas
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting an issue. Please ensure any transcript snippets or logs are synthetic or redacted.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start ConvoAtlas via ...
+        2. Call tool / click ...
+        3. Observe error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Runtime Environment
+      options:
+        - Local MCP preview (Node.js)
+        - Docker / Docker Compose
+        - ChatGPT via OAuth
+        - ChatGPT via OpenAI Secure MCP Tunnel
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Node.js / ConvoAtlas Version
+      placeholder: "e.g., Node v24.x, ConvoAtlas v0.2.0"

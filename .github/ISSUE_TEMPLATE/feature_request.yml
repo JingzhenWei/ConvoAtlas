@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose a new capability or enhancement for ConvoAtlas
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Use Case
+      description: What workflow or pain point does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the desired UX, MCP tool, or architecture behavior.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Alignment Check
+      options:
+        - label: Preserves message-level provenance and explicit user confirmation
+        - label: Compatible with multi-owner isolation and untrusted transcript safety

@@ -15,6 +15,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm run build
       - run: npm test
       - run: npx playwright install --with-deps chromium
@@ -31,6 +32,28 @@ jobs:
           export ATLAS_OWNER_TOKENS
           ATLAS_OWNER_TOKENS=$(node -e 'process.stdout.write(JSON.stringify({ alice: process.env.ATLAS_TEST_ALICE_TOKEN, bob: process.env.ATLAS_TEST_BOB_TOKEN }))')
           container=$(docker run -d -e ATLAS_OWNER_TOKENS -p 127.0.0.1:31846:3001 convoatlas:ci)
-          trap 'docker rm -f "$container" >/dev/null' EXIT
-          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1:31846/healthz
+          cleanup() {
+            if [ "${TEST_FAILED:-0}" = "1" ]; then
+              docker ps -a --filter "id=$container" || true
+              docker logs "$container" || true
+            fi
+            docker rm -f "$container" >/dev/null || true
+          }
+          trap cleanup EXIT
+          TEST_FAILED=1
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:31846/healthz >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "Container failed to become healthy within 15s" >&2
+            curl --fail --show-error --max-time 3 http://127.0.0.1:31846/healthz
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 3 http://127.0.0.1:31846/healthz
           npm test -- tests/mcp.test.ts
+          TEST_FAILED=0

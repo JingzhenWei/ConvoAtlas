@@ -1,40 +1,47 @@
 # ConvoAtlas
 
-Your conversations, organized into a living knowledge map.
+**Turn AI conversations into a map of what you decided, what is still open, and what comes next.**
 
-ConvoAtlas turns transcripts you choose to import into reviewable, source-linked topics. The ChatGPT widget opens inline and can request fullscreen for the dashboard and graph. Agent clients use the same MCP server to search, read, and update the atlas.
+ConvoAtlas is a self-hosted MCP app for ChatGPT. Import a transcript, review source-linked topic proposals, and track work across conversations with decisions, milestones, and a searchable knowledge graph.
 
-## Run locally
+[Quickstart](#quickstart) · [Connect to ChatGPT](docs/CHATGPT_TEST.md) · [中文说明](README.zh-CN.md)
 
-Use Node.js 24 or later and npm.
+![ConvoAtlas fullscreen knowledge graph in the local MCP preview, using synthetic project data](docs/assets/convoatlas-graph.png)
 
-```sh
+*Fullscreen graph captured from the local MCP preview with synthetic transcripts.*
+
+## What you can do
+
+| Workflow | What ConvoAtlas does |
+| --- | --- |
+| Recover context | Import text or JSON, review topic proposals, and open the original message excerpts behind a topic. |
+| Reuse existing topics | Find potential duplicates and choose how to link or merge them. |
+| Track progress | Record decisions and milestones, update status, and see progress from completed milestones. |
+| Explore related work | Pan, zoom, and filter the interactive graph, or open a topic and inspect its linked context. |
+| Keep your data portable | Search SQLite-backed topics, export versioned JSON, and restore or delete an owner’s data. |
+
+## Quickstart
+
+Requires Node.js 24 or later.
+
+```bash
+git clone https://github.com/JingzhenWei/ConvoAtlas.git
+cd ConvoAtlas
 npm ci
 npm run build
 npm start
 ```
 
-Open [the local preview](http://127.0.0.1:3001), choose **Try sample**, and save the reviewed topics. Open an individual topic to see source messages, add a decision, or complete a milestone. The local preview runs the real MCP transport and page-to-host bridge. The default database is `data/convoatlas.sqlite`. Use `ATLAS_DB=:memory:` for an isolated session.
+Open [http://127.0.0.1:3001](http://127.0.0.1:3001), select **Architecture demo**, then **Save selected topics → Knowledge Graph**. The local preview uses the same MCP transport and widget bridge as the ChatGPT integration.
 
-Import a transcript as plain text or JSON. Blank lines delimit plain-text messages and role prefixes such as `User:` are optional. Headings such as `Topic: Release testing` give the local extractor more reliable groups. For semantic grouping of unstructured transcripts, the ChatGPT caller can supply candidate topics with zero-based message indexes. JSON accepts `{"title":"Planning","messages":[{"role":"user","content":"Topic: Release testing"}]}`.
+The default database is `data/convoatlas.sqlite`. Local extraction works without a model API key. To enable optional DeepSeek topic proposals, configure `DEEPSEEK_API_KEY` in the server environment before startup. `ATLAS_DEEPSEEK_MODEL` defaults to `deepseek-flash`. **Review with DeepSeek** sends the supplied transcript's messages to DeepSeek and returns a draft for approval. See [privacy details](PRIVACY.md) and the [DeepSeek API docs](https://api-docs.deepseek.com/).
 
-## Connect ChatGPT
+## Connect to ChatGPT
 
-See [the private connection and smoke-test runbook](docs/CHATGPT_TEST.md). ChatGPT requires a reachable HTTPS endpoint or an authorized Secure MCP Tunnel. The local MCP preview is useful for development and protocol verification.
+Follow the [private connection and smoke-test runbook](docs/CHATGPT_TEST.md) for Secure MCP Tunnel or an HTTPS endpoint protected by OAuth. The app uses inline and fullscreen MCP views. Agents can also use the [MCP tools](docs/ARCHITECTURE.md) to search and update topics.
 
-Clients with a pre-provisioned credential can use `ATLAS_OWNER_TOKENS`, a JSON object mapping stable owner IDs to distinct secret bearer tokens. Hosted OAuth deployments use `ATLAS_OAUTH_ISSUER`, `ATLAS_OAUTH_JWKS_URI` and `ATLAS_OAUTH_RESOURCE` with a provider that supports ChatGPT's OAuth requirements. Use `atlas:access` as the scope. Configure one authentication mode for each process. See [SECURITY.md](SECURITY.md).
+Self-hosting options and operational details are covered in [security](SECURITY.md), [backup and restore](docs/BACKUP_RESTORE.md), and [troubleshooting](docs/TROUBLESHOOTING.md). The source is [MIT licensed](LICENSE).
 
-## Check and package
+## Contribute
 
-```sh
-npm run lint
-npm run build
-npm test
-npx playwright install chromium
-npm run test:e2e
-docker build -t convoatlas .
-```
-
-Run the container with authentication configured and a writable volume mounted at `/data`. The container listens on port 3001. Terminate TLS at an authenticated reverse proxy for remote access, or reach the server through a private tunnel.
-
-See the [product requirements](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), [data model](docs/DATA_MODEL.md), and [engineering instructions](AGENTS.md).
+Report reproducible issues through [GitHub Issues](https://github.com/JingzhenWei/ConvoAtlas/issues), using synthetic transcripts. See the [contributor guide](CONTRIBUTING.md) for local checks and workflow.

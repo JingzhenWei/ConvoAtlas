@@ -1,89 +1,121 @@
 import { useApp } from "@modelcontextprotocol/ext-apps/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { statuses, type Detail, type Draft, type Status, type View } from "./domain.js";
+import {
+  APP_VERSION,
+  categories,
+  statuses,
+  type Category,
+  type Detail,
+  type Draft,
+  type DraftSummary,
+  type RelationType,
+  type Status,
+  type View,
+} from "./domain.js";
+import { BrandLogo, ExpandIcon, GraphIcon, SearchIcon, SunMoonIcon } from "./components/Icons.js";
+import { ImportPanel, ReviewDraftPanel } from "./components/ImportReview.js";
+import { KnowledgeGraph } from "./components/KnowledgeGraph.js";
+import { TopicDetail } from "./components/TopicDetail.js";
 import "./ui.css";
 
-type Payload = { view?: View; draft?: Draft; detail?: Detail; backup?: unknown };
-type ToolResult = { isError?: boolean; structuredContent?: unknown; _meta?: Record<string, unknown>; content?: { type: string; text?: string }[] };
+type Payload = {
+  view?: View;
+  draft?: Draft;
+  drafts?: DraftSummary[];
+  detail?: Detail;
+  backup?: unknown;
+  importedTopics?: number;
+  importedConversations?: number;
+  capabilities?: { deepSeek: boolean };
+};
+
+type ToolResult = {
+  isError?: boolean;
+  structuredContent?: unknown;
+  _meta?: Record<string, unknown>;
+  content?: { type: string; text?: string }[];
+};
+
+type Tab = "workspace" | "graph" | "review" | "settings";
+
+class ConnectionProblem extends Error {}
+
+function connectionProblem(reason: unknown): ConnectionProblem {
+  const message = reason instanceof Error ? reason.message : "";
+  // The host may wrap the HTTP error and not forward response headers.
+  const busy = /\b(?:429|too many requests|rate limit(?:ed| exceeded)?)\b/iu.test(message);
+  return new ConnectionProblem(busy
+    ? "ConvoAtlas is temporarily busy. Wait a moment before refreshing."
+    : "ConvoAtlas couldn't connect. Refresh the workspace or reopen it in ChatGPT.");
+}
 
 function unpack(result: ToolResult): Payload {
-  if (result.isError) throw new Error(result.content?.find((item) => item.type === "text")?.text ?? "The operation failed.");
+  if (result.isError) {
+    throw new Error(result.content?.find((item) => item.type === "text")?.text ?? "The operation failed.");
+  }
   const payload = (result.structuredContent ?? {}) as Payload;
   return { ...payload, backup: result._meta?.backup };
 }
 
-function Graph({ view, onSelect }: { view: View; onSelect: (id: string) => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const points = view.topics.map(({ id }, index) => ({
-    id,
-    x: 145 + Math.cos(index * 2.39996) * 150 + 245,
-    y: 115 + index * 75,
-  }));
-  const height = Math.max(340, view.topics.length * 75 + 150);
-  useEffect(() => {
-    const context = canvas.current?.getContext("2d");
-    if (!context) return;
-    context.clearRect(0, 0, 780, height);
-    context.strokeStyle = "#6c9c89";
-    context.lineWidth = 1.5;
-    for (const relation of view.relations) {
-      const from = points.find(({ id }) => id === relation.fromId);
-      const to = points.find(({ id }) => id === relation.toId);
-      if (!from || !to) continue;
-      context.beginPath();
-      context.moveTo(from.x, from.y);
-      context.lineTo(to.x, to.y);
-      context.stroke();
-    }
-  }, [height, points, view.relations]);
-  return <div className="graph-scroll"><div className="graph" style={{ height }}>
-    <canvas ref={canvas} width={780} height={height} aria-hidden="true" />
-    {view.topics.map((topic, index) => <button key={topic.id} className="node"
-      style={{ left: `${points[index].x / 780 * 100}%`, top: points[index].y }} onClick={() => onSelect(topic.id)}>{topic.title}</button>)}
-  </div></div>;
-}
-
 function Atlas() {
   const [view, setView] = useState<View>({ topics: [], relations: [] });
+  const [hasLoadedView, setHasLoadedView] = useState(false);
+  const [connectionIssue, setConnectionIssue] = useState("");
   const [draft, setDraft] = useState<Draft>();
+  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
+  const [deepSeekAvailable, setDeepSeekAvailable] = useState(false);
   const [detail, setDetail] = useState<Detail>();
-  const [selected, setSelected] = useState<Record<number, string>>({});
-  const [source, setSource] = useState("");
-  const [format, setFormat] = useState<"text" | "json">("text");
-  const [query, setQuery] = useState("");
-  const [entry, setEntry] = useState("");
-  const [entryKind, setEntryKind] = useState<"action" | "decision">("action");
-  const [sourceMessageId, setSourceMessageId] = useState("");
+  const [tab, setTab] = useState<Tab>("workspace");
   const [panel, setPanel] = useState<"topics" | "graph">("topics");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<Status | "">("");
+  const [categoryFilter, setCategoryFilter] = useState<Category | "">("");
   const [display, setDisplay] = useState("inline");
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [backup, setBackup] = useState("");
+  const [restoreInput, setRestoreInput] = useState("");
+  const [restoreMode, setRestoreMode] = useState<"merge" | "replace">("merge");
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
-  const [confirmation, setConfirmation] = useState<"complete" | "delete-topic" | "delete-all" | "merge">();
+  const [confirmation, setConfirmation] = useState<"complete" | "delete-topic" | "delete-all" | "merge" | "restore-replace">();
   const [mergeTarget, setMergeTarget] = useState("");
   const [allTopics, setAllTopics] = useState<View["topics"]>([]);
 
+  function applyTheme(next: "light" | "dark") {
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+  }
+
   function receive(payload: Payload) {
-    if (payload.view) setView(payload.view);
-    if (payload.detail) setDetail(payload.detail);
-    if (payload.draft) {
-      setDraft(payload.draft);
-      setSelected(Object.fromEntries(payload.draft.proposals.map((_, index) => [index, ""])));
+    if (payload.view) {
+      setView(payload.view);
+      setHasLoadedView(true);
     }
+    if (payload.detail) setDetail(payload.detail);
+    if (payload.drafts) setDrafts(payload.drafts);
+    if (payload.draft) setDraft(payload.draft);
+    if (payload.capabilities) setDeepSeekAvailable(payload.capabilities.deepSeek);
     if (payload.backup) setBackup(JSON.stringify(payload.backup, null, 2));
   }
 
   const { app, error } = useApp({
-    appInfo: { name: "ConvoAtlas", version: "0.1.0" }, capabilities: {},
+    appInfo: { name: "ConvoAtlas", version: APP_VERSION },
+    capabilities: {},
     onAppCreated(bridge) {
       bridge.ontoolresult = async (result) => {
-        try { receive(unpack(result as ToolResult)); } catch (reason) { setProblem((reason as Error).message); }
+        try {
+          receive(unpack(result as ToolResult));
+          setConnectionIssue("");
+          setProblem("");
+        } catch (reason) {
+          setProblem((reason as Error).message);
+        }
       };
       bridge.onhostcontextchanged = (context) => {
         if (context.displayMode) setDisplay(context.displayMode);
-        if (context.theme) document.documentElement.dataset.theme = context.theme;
+        if (context.theme === "dark" || context.theme === "light") applyTheme(context.theme);
       };
       bridge.ontoolcancelled = () => setProblem("The host cancelled the tool call.");
     },
@@ -92,12 +124,19 @@ function Atlas() {
   useEffect(() => {
     const context = app?.getHostContext();
     if (context?.displayMode) setDisplay(context.displayMode);
-    if (context?.theme) document.documentElement.dataset.theme = context.theme;
+    if (context?.theme === "dark" || context?.theme === "light") applyTheme(context.theme);
   }, [app]);
 
   async function call(name: string, args: Record<string, unknown> = {}): Promise<Payload> {
-    if (!app) throw new Error("The app is still connecting.");
-    return unpack(await app.callServerTool({ name, arguments: args }) as ToolResult);
+    if (!app) throw connectionProblem(undefined);
+    let result: ToolResult;
+    try {
+      result = (await app.callServerTool({ name, arguments: args })) as ToolResult;
+    } catch (reason) {
+      throw connectionProblem(reason);
+    }
+    setConnectionIssue("");
+    return unpack(result);
   }
 
   async function run(work: () => Promise<void>, message = "") {
@@ -108,194 +147,593 @@ function Atlas() {
       await work();
       setNotice(message);
     } catch (reason) {
-      setProblem(reason instanceof Error ? reason.message : "The operation failed.");
+      if (reason instanceof ConnectionProblem) setConnectionIssue(reason.message);
+      else setProblem(reason instanceof Error ? reason.message : "The operation failed.");
     } finally {
       setPending(false);
     }
   }
 
+  function refreshWorkspace() {
+    void run(async () => {
+      const payload = await call("open_atlas");
+      if (!payload.view) throw connectionProblem(undefined);
+      receive(payload);
+      setQuery("");
+      setStatusFilter("");
+      setCategoryFilter("");
+      setDetail(undefined);
+      setConfirmation(undefined);
+    });
+  }
+
   function selectTopic(id: string) {
     void run(async () => {
-      setSourceMessageId("");
-      setEntry("");
       setConfirmation(undefined);
       receive(await call("read_topic", { id }));
     });
   }
 
-  async function update(args: Record<string, unknown>) {
+  async function updateTopic(args: Record<string, unknown>, message?: string) {
     if (!detail) return;
-    receive(await call("update_topic", { id: detail.topic.id, ...args }));
-    receive(await call("search_topics", { query }));
-    setConfirmation(undefined);
+    await run(async () => {
+      receive(await call("update_topic", { id: detail.topic.id, ...args }));
+      receive(
+        await call("search_topics", {
+          query,
+          ...(statusFilter ? { status: statusFilter } : {}),
+          ...(categoryFilter ? { category: categoryFilter } : {}),
+        }),
+      );
+      setConfirmation(undefined);
+    }, message);
   }
 
-  function submitEntry() {
-    if (!entry.trim() || pending) return;
-    void run(async () => {
-      await update({ [entryKind]: entry, sourceMessageId: sourceMessageId || undefined });
-      setEntry("");
-    }, entryKind === "action" ? "Milestone added." : "Decision recorded.");
-  }
-
-  function searchTopics() {
+  function searchTopics(nextQuery = query, nextStatus = statusFilter, nextCategory = categoryFilter) {
     if (pending) return;
-    void run(async () => receive(await call("search_topics", { query })));
+    void run(async () =>
+      receive(
+        await call("search_topics", {
+          query: nextQuery,
+          ...(nextStatus ? { status: nextStatus } : {}),
+          ...(nextCategory ? { category: nextCategory } : {}),
+        }),
+      ),
+    );
   }
 
-  return <main className="atlas">
-    <header className="masthead"><div><h1>ConvoAtlas</h1><p>Topics and evidence from your conversations</p></div>
-      <button type="button" className="secondary" disabled={!app || pending} onClick={() => void run(async () => {
-        const result = await app?.requestDisplayMode({ mode: display === "fullscreen" ? "inline" : "fullscreen" });
-        if (!result) return;
-        setDisplay(result.mode);
-        if (result.mode === display) setNotice("The current host kept the existing display mode.");
-      })}>{display === "fullscreen" ? "Exit fullscreen" : "Fullscreen"}</button>
-    </header>
-    {(!app && !error) && <p role="status">Connecting to the host…</p>}
-    {(problem || error) && <p className="feedback error" role="alert">{problem || error?.message}</p>}
-    {notice && <p className="feedback" role="status">{notice}</p>}
-    <fieldset disabled={!app || pending} className="surface">
-      <legend>Import conversation</legend>
-      <label>Format <select value={format} onChange={(event) => setFormat(event.target.value as "text" | "json")}>
-        <option value="text">Plain text</option><option value="json">JSON transcript</option>
-      </select></label>
-      <label htmlFor="transcript">Conversation text</label>
-      <textarea id="transcript" value={source} maxLength={150000} rows={3} onChange={(event) => setSource(event.target.value)}
-        placeholder={format === "text" ? "Paste conversation text or label paragraphs with Topic:" : '{"title":"…","messages":[{"role":"user","content":"…"}]}'} />
-      <div className="row">
-        <button disabled={!source.trim()} onClick={() => void run(async () => receive(await call("prepare_import", { format, input: source })))}>Review topics</button>
-        <button className="secondary" onClick={() => void run(async () => receive(await call("prepare_import", { format: "sample" })))}>Try sample</button>
-      </div>
-    </fieldset>
-    {draft && <section className="surface" aria-labelledby="review-title">
-      <h2 id="review-title">Review topics</h2><p>{draft.transcript.title}</p>
-      <fieldset disabled={pending} className="review">
-        {draft.proposals.map((proposal, index) => <article key={index} className="proposal">
-          <label><input checked={index in selected} type="checkbox" onChange={(event) => setSelected((prior) => {
-            const next = { ...prior };
-            if (event.target.checked) next[index] = ""; else delete next[index];
-            return next;
-          })} /> {proposal.title}</label>
-          {proposal.conclusion && <p>{proposal.conclusion}</p>}
-          <details><summary>{proposal.messageIndexes.length} source messages</summary>
-            {proposal.messageIndexes.map((message) => <blockquote key={message}>{draft.transcript.messages[message].content}</blockquote>)}
-          </details>
-          {proposal.duplicates.length > 0 && <label>Possible duplicate <select disabled={!(index in selected)}
-            value={selected[index] ?? ""} onChange={(event) => setSelected({ ...selected, [index]: event.target.value })}>
-            <option value="">Create a new topic</option>
-            {proposal.duplicates.map((topic) => <option value={topic.id} key={topic.id}>Link to {topic.title}</option>)}
-          </select></label>}
-        </article>)}
+  async function handleLink(fromId: string, toId: string, relationType: RelationType) {
+    await run(async () => {
+      receive(await call("link_topics", { fromId, toId, relationType }));
+    }, "Topics linked.");
+  }
+
+  async function handleUnlink(fromId: string, toId: string) {
+    await run(async () => {
+      receive(await call("unlink_topics", { fromId, toId }));
+    }, "Relation removed.");
+  }
+
+  const stats = useMemo(() => {
+    const active = view.topics.filter((t) => t.status === "Active" || t.status === "Review").length;
+    const completed = view.topics.filter((t) => t.status === "Completed").length;
+    const avgProgress = view.topics.length
+      ? Math.round(view.topics.reduce((acc, t) => acc + t.progress, 0) / view.topics.length)
+      : 0;
+    return { total: view.topics.length, active, completed, relations: view.relations.length, avgProgress };
+  }, [view]);
+
+  const activeDraft = draft ?? drafts[0]?.draft;
+  const connectionMessage = connectionIssue || (error ? connectionProblem(error).message : "");
+
+  return (
+    <main className="atlas">
+      <header className="masthead">
+        <div className="brand-wrap">
+          <BrandLogo className="brand-icon" />
+          <div>
+            <h1>ConvoAtlas</h1>
+            <p>Turn AI conversations into a living knowledge map</p>
+          </div>
+        </div>
         <div className="row">
-          <button disabled={!Object.keys(selected).length} onClick={() => void run(async () => {
-            const choices = Object.entries(selected).map(([index, mergeInto]) => ({ index: Number(index), ...(mergeInto ? { mergeInto } : {}) }));
-            receive(await call("confirm_import", { draftId: draft.id, choices, confirmed: true }));
-            setDraft(undefined); setQuery("");
-          }, "Selected topics saved.")}>Save selected topics</button>
-          <button className="secondary" onClick={() => void run(async () => {
-            await call("dismiss_import", { draftId: draft.id });
-            setDraft(undefined);
-          })}>Dismiss</button>
+          <button
+            type="button"
+            className="secondary sm"
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            onClick={() => applyTheme(theme === "dark" ? "light" : "dark")}
+          >
+            <SunMoonIcon dark={theme === "dark"} className="icon-sm" />
+            {theme === "dark" ? "Light" : "Dark"}
+          </button>
+          <button
+            type="button"
+            className="secondary sm"
+            disabled={!app || pending}
+            onClick={() =>
+              void run(async () => {
+                const result = await app?.requestDisplayMode({ mode: display === "fullscreen" ? "inline" : "fullscreen" });
+                if (!result) return;
+                setDisplay(result.mode);
+                if (result.mode === display) setNotice("The current host kept the existing display mode.");
+              })
+            }
+          >
+            <ExpandIcon expanded={display === "fullscreen"} className="icon-sm" />
+            {display === "fullscreen" ? "Exit fullscreen" : "Fullscreen"}
+          </button>
         </div>
-      </fieldset>
-    </section>}
-    <section className="surface" aria-labelledby="topics-title">
-      <div className="section-head"><h2 id="topics-title">Topics</h2>
-        <div className="row" aria-label="Topic layout">
-          <button className="secondary" aria-pressed={panel === "topics"} onClick={() => setPanel("topics")}>Cards</button>
-          <button className="secondary" aria-pressed={panel === "graph"} onClick={() => setPanel("graph")}>Graph</button>
+      </header>
+
+      <nav className="nav-tabs" aria-label="Workspace sections">
+        <button
+          type="button"
+          className="nav-tab"
+          aria-current={tab === "workspace" ? "page" : undefined}
+          onClick={() => setTab("workspace")}
+        >
+          Workspace
+        </button>
+        <button
+          type="button"
+          className="nav-tab"
+          aria-current={tab === "graph" ? "page" : undefined}
+          onClick={() => setTab("graph")}
+        >
+          <GraphIcon className="icon-sm" /> Knowledge Graph
+        </button>
+        <button
+          type="button"
+          className="nav-tab"
+          aria-current={tab === "review" ? "page" : undefined}
+          onClick={() => setTab("review")}
+        >
+          Review Queue {drafts.length > 0 && <span className="pill">{drafts.length}</span>}
+        </button>
+        <button
+          type="button"
+          className="nav-tab"
+          aria-current={tab === "settings" ? "page" : undefined}
+          onClick={() => setTab("settings")}
+        >
+          Data & Settings
+        </button>
+      </nav>
+
+      {!hasLoadedView && !connectionMessage && !problem && <p role="status">Loading the workspace…</p>}
+      {connectionMessage && (
+        <div className="row" aria-label="Connection status">
+          <p role="status">{connectionMessage}{hasLoadedView ? " Showing the last loaded data." : ""}</p>
+          {app && (
+            <button type="button" className="secondary sm" disabled={pending} onClick={refreshWorkspace}>
+              Refresh workspace
+            </button>
+          )}
         </div>
-      </div>
-      <div className="row" role="search">
-        <input value={query} placeholder="Search topics" aria-label="Search topics" onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && app) searchTopics(); }} />
-        <button className="secondary" disabled={!app || pending} onClick={searchTopics}>Search</button>
-      </div>
-      {!view.topics.length && <p className="empty">{query ? "No matching topics." : "Reviewed topics will appear here."}</p>}
-      {panel === "graph" && view.topics.length > 0 && <Graph view={view} onSelect={selectTopic} />}
-      {panel === "topics" && <div className="cards">{view.topics.map((topic) => <button type="button" className="card"
-        key={topic.id} disabled={pending} onClick={() => selectTopic(topic.id)}>
-        <span className="status">{topic.status}</span><strong>{topic.title}</strong><span className="progress">{topic.progress}% milestones</span>
-      </button>)}</div>}
-    </section>
-    {detail && <section className="surface" aria-labelledby="detail-title">
-      <div className="section-head"><h2 id="detail-title">{detail.topic.title}</h2><button className="secondary" onClick={() => { setDetail(undefined); setConfirmation(undefined); }}>Close detail</button></div>
-      <p>{detail.topic.summary}</p>
-      <label>Status <select value={detail.topic.status} disabled={pending} onChange={(event) => {
-        const status = event.target.value as Status;
-        if (status === "Completed") setConfirmation("complete");
-        else void run(() => update({ status }), "Status updated.");
-      }}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
-      <p><progress max={100} value={detail.topic.progress} aria-label="Milestones completed" /> {detail.topic.progress}%</p>
-      <h3>Evidence</h3>
-      {detail.evidence.map((item, index) => <blockquote key={index}>
-        {item.conclusion && <p>{item.conclusion}</p>}{item.excerpt}<cite>{item.conversation} · {item.role}</cite>
-      </blockquote>)}
-      <h3>Decisions</h3>
-      {detail.decisions.length ? <ul>{detail.decisions.map((item, index) => <li key={index}>{item.text} {item.sourceId && <small>· Source linked</small>}</li>)}</ul> : <p className="empty">No decisions recorded.</p>}
-      <h3>Milestones</h3>
-      {detail.actions.length ? <ul>{detail.actions.map((item) => <li key={item.id}>
-        <label><input type="checkbox" checked={item.done} disabled={item.done || pending}
-          onChange={() => void run(() => update({ completeAction: item.id }), "Milestone completed.")} /> {item.text}</label>
-      </li>)}</ul> : <p className="empty">No milestones yet.</p>}
-      <div className="entry">
-        <select aria-label="Entry type" value={entryKind} onChange={(event) => setEntryKind(event.target.value as "action" | "decision")}>
-          <option value="action">Milestone</option><option value="decision">Decision</option>
-        </select>
-        <input aria-label="New entry" value={entry} maxLength={entryKind === "action" ? 300 : 1000} onChange={(event) => setEntry(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) submitEntry(); }} />
-        <select aria-label="Source message" value={sourceMessageId} onChange={(event) => setSourceMessageId(event.target.value)}>
-          <option value="">Manual entry</option>
-          {[...new Map(detail.evidence.map((item) => [item.messageId, item])).values()].map((item) => <option key={item.messageId} value={item.messageId}>{item.excerpt.slice(0, 80)}</option>)}
-        </select>
-        <button disabled={!entry.trim() || pending} onClick={submitEntry}>Add entry</button>
-      </div>
-      <details><summary>Activity history</summary><ul>{detail.events.map((item, index) => <li key={index}>{item.text} · <time dateTime={item.at}>{new Date(item.at).toLocaleString()}</time></li>)}</ul></details>
-      <div className="row">
-        <button className="secondary" disabled={pending} onClick={() => void run(async () => {
-          setAllTopics((await call("search_topics")).view?.topics ?? []);
-          setMergeTarget(""); setConfirmation("merge");
-        })}>Merge into another topic</button>
-        <button className="danger" disabled={pending} onClick={() => setConfirmation("delete-topic")}>Delete topic</button>
-      </div>
-    </section>}
-    <section className="surface data" aria-label="Workspace data">
-      <button className="secondary" disabled={!app || pending} onClick={() => void run(async () => receive(await call("export_atlas")), "Backup is ready.")}>Export backup</button>
-      <button className="danger" disabled={!app || pending} onClick={() => setConfirmation("delete-all")}>Delete workspace data</button>
-      {backup && <div className="backup">
-        <label>Backup JSON<textarea aria-label="Backup JSON" rows={6} readOnly value={backup} /></label>
-        <button className="secondary" disabled={pending} onClick={() => void run(async () => {
-          if (!app?.getHostCapabilities()?.downloadFile) throw new Error("This host does not offer file downloads. Copy the JSON above to save it.");
-          const response = await app.downloadFile({ contents: [{ type: "resource", resource: {
-            uri: "file:///convoatlas-backup.json", mimeType: "application/json", text: backup,
-          } }] });
-          if (response.isError) throw new Error("The host did not save the file. Copy the JSON above to save it.");
-        })}>Download JSON</button>
-      </div>}
-    </section>
-    {confirmation && <section className="confirm" role="alertdialog" aria-modal="false" aria-labelledby="confirm-title">
-      <h2 id="confirm-title">{{ complete: "Complete topic?", merge: "Merge these topics?", "delete-topic": "Delete this topic?", "delete-all": "Delete all workspace data?" }[confirmation]}</h2>
-      {confirmation === "merge" && <label>Destination <select value={mergeTarget} onChange={(event) => setMergeTarget(event.target.value)}>
-        <option value="">Select a topic</option>
-        {allTopics.filter(({ id }) => id !== detail?.topic.id).map(({ id, title }) => <option value={id} key={id}>{title}</option>)}
-      </select></label>}
-      <div className="row"><button className={confirmation === "complete" ? "" : "danger"}
-        disabled={pending || (confirmation === "merge" && !mergeTarget)} onClick={() => void run(async () => {
-          if (confirmation === "complete") await update({ status: "Completed", confirmCompletion: true });
-          else if (confirmation === "merge") {
-            receive(await call("merge_topics", { fromId: detail?.topic.id, toId: mergeTarget, confirmed: true }));
-            setQuery("");
-          } else {
-            receive(await call("delete_atlas_data", { scope: confirmation === "delete-all" ? "workspace" : "topic",
-              ...(confirmation === "delete-topic" ? { id: detail?.topic.id } : {}), confirmed: true }));
-            setDetail(undefined); setBackup(""); setDraft(undefined); setQuery("");
+      )}
+      {problem && (
+        <p className="feedback error" role="alert">{problem}</p>
+      )}
+      {notice && (
+        <p className="feedback" role="status">
+          {notice}
+        </p>
+      )}
+
+      {hasLoadedView && tab === "workspace" && (
+        <>
+          <section className="stats-grid" aria-label="Workspace summary">
+            <div className="stat-card">
+              <span className="stat-value">{stats.total}</span>
+              <span className="stat-label">Confirmed Topics</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-value">{stats.active}</span>
+              <span className="stat-label">Active / Review</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-value">{stats.relations}</span>
+              <span className="stat-label">Topic Links</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-value">{stats.avgProgress}%</span>
+              <span className="stat-label">Avg Milestones</span>
+            </div>
+          </section>
+
+          {view.topics.length === 0 && !activeDraft && (
+            <section className="onboarding-banner" aria-label="Quick start guide">
+              <h2>Start your knowledge map in 30 seconds</h2>
+              <p className="muted-sm">
+                1. Click <strong>Try sample</strong> or paste a chat transcript below. 2. Review AI/local topic proposals and potential duplicates. 3. Confirm to link topics, track milestones, and explore your graph.
+              </p>
+            </section>
+          )}
+
+          <ImportPanel
+            appReady={Boolean(app)}
+            deepSeekAvailable={deepSeekAvailable}
+            pending={pending}
+            onPrepare={async (args) => {
+              await run(async () => {
+                receive(await call(args.confirmDeepSeek ? "preview_import_with_deepseek" : "prepare_import", args));
+              });
+            }}
+          />
+
+          {activeDraft && (
+            <ReviewDraftPanel
+              draft={activeDraft}
+              pending={pending}
+              onConfirm={async (choices) => {
+                await run(async () => {
+                  receive(await call("confirm_import", { draftId: activeDraft.id, choices, confirmed: true }));
+                  setDraft(undefined);
+                  setQuery("");
+                }, "Selected topics saved.");
+              }}
+              onDismiss={async (draftId) => {
+                await run(async () => {
+                  receive(await call("dismiss_import", { draftId }));
+                  setDraft(undefined);
+                }, "Draft dismissed.");
+              }}
+            />
+          )}
+
+          <section className="surface" aria-labelledby="topics-title">
+            <div className="section-head">
+              <h2 id="topics-title">Topics</h2>
+              <div className="row" aria-label="Topic layout">
+                <button type="button" className="secondary sm" aria-pressed={panel === "topics"} onClick={() => setPanel("topics")}>
+                  Cards
+                </button>
+                <button type="button" className="secondary sm" aria-pressed={panel === "graph"} onClick={() => setPanel("graph")}>
+                  Graph
+                </button>
+              </div>
+            </div>
+
+            <div className="row" role="search">
+              <SearchIcon className="icon-sm" />
+              <input
+                value={query}
+                placeholder="Search topics, tags, or summaries…"
+                aria-label="Search topics"
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && app) searchTopics();
+                }}
+              />
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => {
+                  const next = e.target.value as Status | "";
+                  setStatusFilter(next);
+                  if (app) searchTopics(query, next, categoryFilter);
+                }}
+              >
+                <option value="">All statuses</option>
+                {statuses.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(e) => {
+                  const next = e.target.value as Category | "";
+                  setCategoryFilter(next);
+                  if (app) searchTopics(query, statusFilter, next);
+                }}
+              >
+                <option value="">All categories</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="secondary" disabled={!app || pending} onClick={() => searchTopics()}>
+                Search
+              </button>
+            </div>
+
+            {!view.topics.length && !connectionMessage && (
+              <p className="empty">{query || statusFilter || categoryFilter ? "No matching topics." : "Reviewed topics will appear here."}</p>
+            )}
+
+            {panel === "graph" && view.topics.length > 0 && (
+              <KnowledgeGraph
+                view={view}
+                selectedId={detail?.topic.id}
+                pending={pending}
+                onSelect={selectTopic}
+                onLink={handleLink}
+                onUnlink={handleUnlink}
+              />
+            )}
+
+            {panel === "topics" && (
+              <div className="cards">
+                {view.topics.map((topic) => (
+                  <button type="button" className="card" key={topic.id} disabled={pending} onClick={() => selectTopic(topic.id)}>
+                    <div className="row">
+                      <span className={`status status-${topic.status.toLowerCase()}`}>{topic.status}</span>
+                      <span className="pill">{topic.category}</span>
+                    </div>
+                    <strong>{topic.title}</strong>
+                    <span className="card-summary">{topic.summary}</span>
+                    {topic.tags.length > 0 && (
+                      <div className="row">
+                        {topic.tags.slice(0, 3).map((tag) => (
+                          <span key={tag} className="tag-chip">
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <span className="progress">{topic.progress}% milestones</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {hasLoadedView && tab === "graph" && (
+        <section className="surface" aria-label="Full knowledge graph">
+          <div className="section-head">
+            <h2>Knowledge Graph</h2>
+            <span className="muted-sm">Drag nodes to organize · Drag background to pan · Click a node to inspect provenance</span>
+          </div>
+          {view.topics.length > 0 ? (
+            <KnowledgeGraph
+              view={view}
+              selectedId={detail?.topic.id}
+              pending={pending}
+              onSelect={selectTopic}
+              onLink={handleLink}
+              onUnlink={handleUnlink}
+            />
+          ) : (
+            <p className="empty">Confirm at least one topic in Workspace to visualize the knowledge graph.</p>
+          )}
+        </section>
+      )}
+
+      {hasLoadedView && tab === "review" && (
+        <section className="surface" aria-label="Review queue">
+          <div className="section-head">
+            <h2>Review Queue ({drafts.length})</h2>
+            <button
+              type="button"
+              className="secondary sm"
+              disabled={!app || pending}
+              onClick={() => void run(async () => receive(await call("list_drafts")))}
+            >
+              Refresh queue
+            </button>
+          </div>
+          {drafts.length === 0 ? (
+            <p className="empty">No pending drafts. Import a conversation in Workspace to review topic candidates.</p>
+          ) : (
+            drafts.map((item) => (
+              <ReviewDraftPanel
+                key={item.id}
+                draft={item.draft}
+                pending={pending}
+                onConfirm={async (choices) => {
+                  await run(async () => {
+                    receive(await call("confirm_import", { draftId: item.id, choices, confirmed: true }));
+                    if (draft?.id === item.id) setDraft(undefined);
+                  }, "Selected topics saved.");
+                }}
+                onDismiss={async (draftId) => {
+                  await run(async () => {
+                    receive(await call("dismiss_import", { draftId }));
+                    if (draft?.id === draftId) setDraft(undefined);
+                  }, "Draft dismissed.");
+                }}
+              />
+            ))
+          )}
+        </section>
+      )}
+
+      {detail && (tab === "workspace" || tab === "graph") && (
+        <TopicDetail
+          detail={detail}
+          allTopics={view.topics}
+          pending={pending}
+          onClose={() => {
+            setDetail(undefined);
+            setConfirmation(undefined);
+          }}
+          onSelectTopic={selectTopic}
+          onUpdate={updateTopic}
+          onRequestComplete={() => setConfirmation("complete")}
+          onRequestMerge={() =>
+            void run(async () => {
+              setAllTopics((await call("search_topics")).view?.topics ?? []);
+              setMergeTarget("");
+              setConfirmation("merge");
+            })
           }
-          setConfirmation(undefined);
-        }, "Change saved.")}>Confirm</button>
-        <button className="secondary" onClick={() => setConfirmation(undefined)}>Cancel</button></div>
-    </section>}
-  </main>;
+          onRequestDelete={() => setConfirmation("delete-topic")}
+          onLink={handleLink}
+          onUnlink={handleUnlink}
+        />
+      )}
+
+      {hasLoadedView && (tab === "workspace" || tab === "settings") && (
+        <section className="surface data" aria-label="Workspace data">
+          <div className="section-head" style={{ width: "100%" }}>
+            <h2>Backup, Restore & Workspace Data</h2>
+            <span className="mono-badge">Schema v2 · {APP_VERSION}</span>
+          </div>
+          <div className="row">
+            <button
+              type="button"
+              className="secondary"
+              disabled={!app || pending}
+              onClick={() => void run(async () => receive(await call("export_atlas")), "Backup is ready.")}
+            >
+              Export backup
+            </button>
+            <button type="button" className="danger" disabled={!app || pending} onClick={() => setConfirmation("delete-all")}>
+              Delete workspace data
+            </button>
+          </div>
+
+          {backup && (
+            <div className="backup">
+              <label>
+                Backup JSON
+                <textarea aria-label="Backup JSON" className="mono-textarea" rows={6} readOnly value={backup} />
+              </label>
+              <button
+                type="button"
+                className="secondary"
+                disabled={pending}
+                onClick={() =>
+                  void run(async () => {
+                    if (!app?.getHostCapabilities()?.downloadFile) {
+                      throw new Error("This host does not offer file downloads. Copy the JSON above to save it.");
+                    }
+                    const response = await app.downloadFile({
+                      contents: [
+                        {
+                          type: "resource",
+                          resource: { uri: "file:///convoatlas-backup.json", mimeType: "application/json", text: backup },
+                        },
+                      ],
+                    });
+                    if (response.isError) throw new Error("The host did not save the file. Copy the JSON above to save it.");
+                  })
+                }
+              >
+                Download JSON
+              </button>
+            </div>
+          )}
+
+          {tab === "settings" && (
+            <div className="backup">
+              <h3>Restore from JSON Backup</h3>
+              <textarea
+                aria-label="Restore backup JSON"
+                className="mono-textarea"
+                rows={4}
+                placeholder="Paste exported ConvoAtlas JSON backup here…"
+                value={restoreInput}
+                onChange={(e) => setRestoreInput(e.target.value)}
+              />
+              <div className="row">
+                <select aria-label="Restore mode" value={restoreMode} onChange={(e) => setRestoreMode(e.target.value as "merge" | "replace")}>
+                  <option value="merge">Merge into existing workspace</option>
+                  <option value="replace">Replace entire workspace</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={!app || pending || !restoreInput.trim()}
+                  onClick={() => {
+                    if (restoreMode === "replace") {
+                      setConfirmation("restore-replace");
+                      return;
+                    }
+                    void run(async () => {
+                      const parsed = JSON.parse(restoreInput) as Record<string, unknown>;
+                      const res = await call("restore_atlas", { backup: parsed, mode: "merge", confirmed: true });
+                      receive(res);
+                      setRestoreInput("");
+                    }, "Backup merged into workspace.");
+                  }}
+                >
+                  Restore backup
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {confirmation && (
+        <section className="confirm" role="alertdialog" aria-modal="false" aria-labelledby="confirm-title">
+          <h2 id="confirm-title">
+            {
+              {
+                complete: "Complete topic?",
+                merge: "Merge these topics?",
+                "delete-topic": "Delete this topic?",
+                "delete-all": "Delete all workspace data?",
+                "restore-replace": "Replace all workspace data with backup?",
+              }[confirmation]
+            }
+          </h2>
+          {confirmation === "merge" && (
+            <label>
+              Destination{" "}
+              <select value={mergeTarget} onChange={(event) => setMergeTarget(event.target.value)}>
+                <option value="">Select a topic</option>
+                {allTopics
+                  .filter(({ id }) => id !== detail?.topic.id)
+                  .map(({ id, title }) => (
+                    <option value={id} key={id}>
+                      {title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className={confirmation === "complete" ? "" : "danger"}
+              disabled={pending || (confirmation === "merge" && !mergeTarget)}
+              onClick={() =>
+                void run(async () => {
+                  if (confirmation === "complete") {
+                    await updateTopic({ status: "Completed", confirmCompletion: true });
+                  } else if (confirmation === "merge") {
+                    receive(await call("merge_topics", { fromId: detail?.topic.id, toId: mergeTarget, confirmed: true }));
+                    setQuery("");
+                  } else if (confirmation === "restore-replace") {
+                    const parsed = JSON.parse(restoreInput) as Record<string, unknown>;
+                    receive(await call("restore_atlas", { backup: parsed, mode: "replace", confirmed: true }));
+                    setRestoreInput("");
+                    setDetail(undefined);
+                  } else {
+                    receive(
+                      await call("delete_atlas_data", {
+                        scope: confirmation === "delete-all" ? "workspace" : "topic",
+                        ...(confirmation === "delete-topic" ? { id: detail?.topic.id } : {}),
+                        confirmed: true,
+                      }),
+                    );
+                    setDetail(undefined);
+                    setBackup("");
+                    setDraft(undefined);
+                    setQuery("");
+                  }
+                  setConfirmation(undefined);
+                }, "Change saved.")
+              }
+            >
+              Confirm
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirmation(undefined)}>
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
+    </main>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(<Atlas />);

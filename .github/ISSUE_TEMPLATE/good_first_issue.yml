@@ -1,0 +1,24 @@
+name: Good First Issue
+description: Starter task suitable for new open-source contributors
+title: "[Good First Issue]: "
+labels: ["good first issue", "help wanted"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Task Summary
+      description: What needs to be built or improved?
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Relevant Files & Entry Points
+      placeholder: "e.g., src/domain.ts, tests/store.test.ts"
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      placeholder: "- [ ] Unit tests added\n- [ ] npm run lint && npm test pass"
+    validations:
+      required: true

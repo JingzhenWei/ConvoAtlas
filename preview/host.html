@@ -40,7 +40,7 @@ function toView(payload) {
 }
 
 try {
-  const server = await mcp("initialize", { protocolVersion: protocol, capabilities: {}, clientInfo: { name: "ConvoAtlas local preview", version: "0.1.0" } });
+  const server = await mcp("initialize", { protocolVersion: protocol, capabilities: {}, clientInfo: { name: "ConvoAtlas local preview", version: "0.2.0" } });
   protocol = server.protocolVersion;
   await mcp("notifications/initialized", {}, true);
   const discovery = await mcp("tools/list");
@@ -53,7 +53,7 @@ try {
       if (data.method === "ui/initialize") {
         format = data.params.protocolVersion;
         toView({ id: data.id, result: {
-          protocolVersion: format, hostInfo: { name: "ConvoAtlas Local Host", version: "0.1.0" },
+          protocolVersion: format, hostInfo: { name: "ConvoAtlas Local Host", version: "0.2.0" },
           hostCapabilities: { serverTools: {}, downloadFile: {} }, hostContext: { theme: "light", displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },
         } });
       } else if (data.method === "ui/notifications/initialized" && !active) {
@@ -85,7 +85,9 @@ try {
   });
   frame.srcdoc = resource.contents[0].text;
 } catch (error) {
-  status.textContent = error.message;
+  status.textContent = /\bHTTP 429\b/u.test(error.message)
+    ? "ConvoAtlas is temporarily busy. Wait a moment before reloading this page."
+    : "Could not open ConvoAtlas. Check the local server and reload this page.";
   status.setAttribute("role", "alert");
 }
 </script>
